@@ -313,7 +313,7 @@ function autoSearch(id){
     var base=SITES[n];
     toast('أبحث في '+base.split('/')[2]+'…');
     netGet(base+encodeURIComponent(t),function(ok,tx){
-      var m=tx&&tx.match(/href=["']([^"']+\.(pdf|txt)[^"']*)["']/i);
+      var m=tx&&tx.match(/href=["']([^"']+\.pdf[^"']*)["']/i);
       if(!m){trySite(n+1);return}
       var url=m[1];
       if(url.indexOf('http')!==0){var o=base.split('/');url=o[0]+'//'+o[2]+(url.charAt(0)==='/'?'':'/')+url}
@@ -327,9 +327,9 @@ function autoSearch(id){
     if(i>=docs.length){fail();return}
     netGet('https://archive.org/metadata/'+encodeURIComponent(docs[i].identifier),function(ok,tx){
       var files=[];try{files=JSON.parse(tx).files||[]}catch(e){}
-      var pdfs=files.filter(function(f){return /(\_djvu\.txt|\.txt|\.pdf)$/i.test(f.name)&&parseInt(f.size,10)>0&&parseInt(f.size,10)<60000000});
+      var pdfs=files.filter(function(f){return /\.pdf$/i.test(f.name)&&!/_text\.pdf$/i.test(f.name)&&parseInt(f.size,10)>0&&parseInt(f.size,10)<60000000});
       if(!pdfs.length){tryDocs(docs,i+1);return}
-      var pick=pdfs[0],rank={'DjVuTXT':5,'Text':4,'EPUB':3,'Text PDF':2,'Additional Text PDF':1,'PDF':0};
+      var pick=pdfs[0],rank={'PDF':5,'Text PDF':1,'Additional Text PDF':0};
       for(var j=1;j<pdfs.length;j++){if((rank[pdfs[j].format]||0)>(rank[pick.format]||0))pick=pdfs[j]}
       var url='https://archive.org/download/'+encodeURIComponent(docs[i].identifier)+'/'+pick.name.split('/').map(encodeURIComponent).join('/');
       netDownload(id,url,function(p){dlShow(b[1],p)},function(ok2){
@@ -371,9 +371,9 @@ $('dr').onclick=function(e){
   var ident=t.getAttribute('data-ident');dStatus('جارٍ البحث عن ملف PDF…');
   netGet('https://archive.org/metadata/'+encodeURIComponent(ident),function(ok,tx){
     var files=[];try{files=JSON.parse(tx).files||[]}catch(e){}
-    var pdfs=files.filter(function(f){return /(\_djvu\.txt|\.txt|\.pdf)$/i.test(f.name)&&parseInt(f.size,10)>0&&parseInt(f.size,10)<60000000});
+    var pdfs=files.filter(function(f){return /\.pdf$/i.test(f.name)&&!/_text\.pdf$/i.test(f.name)&&parseInt(f.size,10)>0&&parseInt(f.size,10)<60000000});
     if(!pdfs.length){dStatus(ok?'لا يوجد ملف PDF في هذه النسخة، جرّب نسخة أخرى.':'تعذّر الاتصال بالإنترنت.');return}
-    var pick=pdfs[0],rank={'DjVuTXT':5,'Text':4,'EPUB':3,'Text PDF':2,'Additional Text PDF':1,'PDF':0};
+    var pick=pdfs[0],rank={'PDF':5,'Text PDF':1,'Additional Text PDF':0};
     for(var i=1;i<pdfs.length;i++){if((rank[pdfs[i].format]||0)>(rank[pick.format]||0))pick=pdfs[i]}
     startDownload('https://archive.org/download/'+encodeURIComponent(ident)+'/'+pick.name.split('/').map(encodeURIComponent).join('/'));
   });
@@ -403,16 +403,12 @@ function openBook(id){
     if(!buf){$('msg').textContent='لم يُحفظ هذا الكتاب على جهازك بعد.';return}
     var hd=new Uint8Array(buf.slice(0,4));
     if(!(hd[0]===37&&hd[1]===80&&hd[2]===68&&hd[3]===70)){
-      var tx=new TextDecoder('utf-8').decode(buf);
-      txtPages=[];for(var i=0;i<tx.length;i+=1600)txtPages.push(tx.slice(i,i+1600));
-      if(!txtPages.length)txtPages=[''];
-      $('pg').max=txtPages.length;$('pc').textContent='/'+txtPages.length;
-      $('msg').style.display='none';bk.style.display='none';$('txtpage').style.display='block';
-      var p0=1;try{p0=parseInt(localStorage.getItem('p'+id),10)||1}catch(e){}
-      showTxt(Math.min(p0,txtPages.length));return;
+      $('msg').style.display='flex';
+      $('msg').textContent='هذه نسخة نصية قديمة مخربطة (مو PDF). ارجع، احذف الكتاب من القائمة، ونزّله من جديد وراح ينزل PDF أصلي واضح.';
+      return;
     }
     $('txtpage').style.display='none';
-    pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise.then(function(d){
+    pdfjsLib.getDocument({data:new Uint8Array(buf),cMapUrl:'cmaps/',cMapPacked:true,standardFontDataUrl:'standard_fonts/'}).promise.then(function(d){
       pdf=d;$('pg').max=d.numPages;$('pc').textContent='/'+d.numPages;$('msg').style.display='none';bk.style.display='block';
       var p=1;try{p=parseInt(localStorage.getItem('p'+id),10)||1}catch(e){}
       zoom=parseFloat(CFG.zoom)||1;stg.style.touchAction=zoom>1?'auto':'pan-y';show(Math.min(p,d.numPages));
